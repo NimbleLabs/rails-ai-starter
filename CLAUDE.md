@@ -685,11 +685,21 @@ model's errors, so they render with the rest of the form's validation messages.
 
 Notes: the default minimum score is `RecaptchaProtection::DEFAULT_MINIMUM_SCORE`
 (0.5, Google's suggested starting point — tune per action with real traffic).
-`handle_timeouts_gracefully` is on, so an outage at Google lets requests through
-rather than blocking sign-ups; a genuine low score still rejects. Google requires
-the badge or a text disclosure, which the shared partial renders. The gem omits
-its `<script>` entirely in the test environment (`skip_verify_env`), so tests
-never load Google's JS.
+
+- **Only a verdict on the person rejects:** no token, a low score, or a token
+  made for another action. If Google times out or replies with an `error` (a bad
+  key, the API off, the free 10,000 a month used up), `check_recaptcha` lets the
+  request through and records a `Log` error. The gem's `handle_timeouts_gracefully`
+  is **off** on purpose: when it's on, a timeout silently fails the form.
+- **The token is fetched on submit** by the partial's script, not on page load,
+  because tokens expire after two minutes. Google's script loads once per page
+  (async), however many protected forms there are.
+- **Google's badge is hidden** (`.grecaptcha-badge`), which its terms allow
+  because the partial shows the text disclosure instead.
+- **Never in tests.** The partial omits Google's script in the test environment
+  (`skip_verify_env`), and the gem skips verification there, so tests never call
+  Google. `test/controllers/recaptcha_protection_test.rb` stubs
+  `Recaptcha.api_verification_enterprise` to test each kind of reply.
 
 ## Sign in with Google
 

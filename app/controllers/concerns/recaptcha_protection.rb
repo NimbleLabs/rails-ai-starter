@@ -7,10 +7,12 @@
 #      clone. `recaptcha_enabled?` is the single source of truth and is exposed
 #      to views, so the form and the controller can never disagree about
 #      whether a token should be present.
-#   2. It fails open on infrastructure problems, not on bad scores. If Google
-#      is unreachable the gem's `handle_timeouts_gracefully` lets the request
-#      through — an outage at Google must not stop people signing up — but a
-#      real low score or a missing token is still a rejection.
+#   2. Only Google's verdict on the person turns them away. A missing token,
+#      a low score or a token minted for another form is a rejection. Google
+#      being unreachable, or answering with an error about our own setup (a
+#      wrong key, the API switched off), lets the request through and goes on
+#      the dashboard's error list: a reader writing to us shouldn't pay for
+#      our outage or our typo.
 module RecaptchaProtection
   extend ActiveSupport::Concern
 
@@ -41,6 +43,36 @@ module RecaptchaProtection
   def check_recaptcha(action:, model: nil, minimum_score: DEFAULT_MINIMUM_SCORE)
     return true unless recaptcha_enabled?
 
-    verify_recaptcha(action: action, model: model, minimum_score: minimum_score)
+    message = recaptcha_rejection_message
+    return true if verify_recaptcha(action: action, model: model, minimum_score: minimum_score, message: message)
+
+    # The gem says no in both cases, so tell them apart by the reply: a verdict
+    # carries tokenProperties, a problem on Google's side or ours carries "error".
+    error = recaptcha_reply&.to_h&.dig("error")
+    return false unless error
+
+    model&.errors&.delete(:base, message)
+    report_recaptcha_trouble("Google refused the reCAPTCHA check (#{error['status'] || error['code']}): #{error['message']}", action)
+    true
+  rescue Recaptcha::RecaptchaError => e
+    # Google didn't answer at all: a timeout or a network failure.
+    report_recaptcha_trouble("Couldn't reach Google to check reCAPTCHA: #{e.message}", action)
+    true
+  end
+
+  private
+
+  # Shown with the form's other errors. A real person can land here (a VPN, a
+  # privacy browser), so it says what to do next rather than accusing them.
+  def recaptcha_rejection_message
+    email = AppConfig.current.support_email
+    base = "Our spam filter wasn’t sure that was a person. Please try again"
+    email.present? ? "#{base}, or email #{email}." : "#{base}."
+  end
+
+  def report_recaptcha_trouble(message, action)
+    key = Recaptcha.configuration.enterprise_api_key
+    message = message.gsub(key, "[api key]") if key.present?
+    Log.record(message, level: :error, source: "web", context: { recaptcha_action: action })
   end
 end

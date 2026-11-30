@@ -110,6 +110,94 @@ class RecaptchaProtectionTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  # --- what Google says --------------------------------------------------
+
+  TOKEN = "t" * 120 # the gem treats anything under 100 characters as no token at all
+
+  def google_says(reply, &block)
+    configure_recaptcha!
+    @config.skip_verify_env = []
+    Recaptcha.stub(:api_verification_enterprise, reply, &block)
+  end
+
+  def verdict(score:, action: "contact")
+    { "tokenProperties" => { "valid" => true, "action" => action }, "riskAnalysis" => { "score" => score } }
+  end
+
+  def send_contact_form
+    post contacts_path, params: {
+      contact: { name: "Reader", email: "reader@example.com", message: "Hello there" },
+      "g-recaptcha-response-data" => { "contact" => TOKEN }
+    }
+  end
+
+  test "a person Google trusts gets through" do
+    google_says(verdict(score: 0.9)) do
+      assert_difference -> { Contact.count }, 1 do
+        send_contact_form
+      end
+    end
+    assert_redirected_to root_path
+  end
+
+  test "a low score is turned away, with another way to reach us" do
+    google_says(verdict(score: 0.1)) do
+      assert_no_difference -> { Contact.count } do
+        send_contact_form
+      end
+    end
+    assert_response :unprocessable_entity
+    assert_match "spam filter", response.body
+  end
+
+  test "a token made for another form is turned away" do
+    google_says(verdict(score: 0.9, action: "signup")) do
+      assert_no_difference -> { Contact.count } do
+        send_contact_form
+      end
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "when Google refuses our keys, people get through and the dashboard hears about it" do
+    refused = { "error" => { "code" => 403, "status" => "PERMISSION_DENIED", "message" => "API key test-api-key not valid." } }
+
+    google_says(refused) do
+      assert_difference -> { Contact.count }, 1 do
+        assert_difference -> { Log.count }, 1 do
+          send_contact_form
+        end
+      end
+    end
+    assert_redirected_to root_path
+    log = Log.order(:created_at).last
+    assert_equal "error", log.level.to_s
+    assert_match "PERMISSION_DENIED", log.message
+    assert_no_match "test-api-key", log.message, "the API key is a secret, even in our own log"
+  end
+
+  test "when Google can't be reached, people get through and the dashboard hears about it" do
+    google_says(->(*_args, **_kwargs) { raise Net::OpenTimeout }) do
+      assert_difference -> { Contact.count }, 1 do
+        assert_difference -> { Log.count }, 1 do
+          send_contact_form
+        end
+      end
+    end
+    assert_redirected_to root_path
+  end
+
+  test "Google's script loads without holding up the page, and the token is fetched on send" do
+    configure_recaptcha!
+    @config.skip_verify_env = []
+
+    get new_user_registration_path
+    assert_response :success
+    assert_equal 1, response.body.scan("recaptcha/enterprise.js").size
+    assert_match(/<script src="[^"]*recaptcha\/enterprise\.js[^"]*" async="async" defer="defer">/, response.body)
+    assert_match "grecaptcha.enterprise", response.body
+  end
+
   test "a failed sign-up re-renders the form with the error, not a blank page" do
     configure_recaptcha!
     @config.skip_verify_env = []

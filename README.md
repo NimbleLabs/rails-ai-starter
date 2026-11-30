@@ -330,25 +330,28 @@ no verification runs. It protects sign-up and the contact form.
 Same project as above is fine. The API must be enabled before a key will verify
 anything.
 
-**2. Create a site key** — [Security → reCAPTCHA](https://console.cloud.google.com/security/recaptcha)
-
-*Create key*, platform **Website**.
+**2. Create a site key** — [Google Cloud Fraud Defense](https://console.cloud.google.com/security/recaptcha)
+(Google's new name for reCAPTCHA in the console) → *Keys* → *Create key*.
 
 | Field | Value |
 | --- | --- |
-| Domains | `localhost` for development, plus your production domain |
-| Type | **Score-based (no interaction)** |
+| Display name | Anything, e.g. your app's name |
+| Application type | **Web** |
+| Domain list | Your production domain, plus `localhost` if you want it in development. A domain covers its subdomains, so `www.` needs no entry of its own |
+| Disable domain verification | Leave **off** |
 
-Score-based is the right choice: this app uses the invisible v3-style flow, which
-scores the request rather than showing a checkbox. The value you get is
-`RECAPTCHA_SITE_KEY` — it is public and rendered into the page.
+Then *Create key*, skipping *Next step (optional)*. Keys are score-based by
+default, which is what this app wants: the invisible v3-style flow that scores
+the request rather than showing a checkbox. The ID you get is
+`RECAPTCHA_SITE_KEY`. It is public and rendered into the page.
 
 **3. Create an API key** — [APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials)
 
 *Create credentials → API key.* This one is secret; the server uses it to create
 assessments. Restrict it — *Edit API key → API restrictions → Restrict key →
 reCAPTCHA Enterprise API* — so a leak can't be used against your other Google
-services.
+services. Leave *Application restrictions* at *None*: the calls come from the
+server, not a browser, so a website restriction would refuse every one of them.
 
 **4. Put all three in `.env`**
 
@@ -371,9 +374,18 @@ Notes worth knowing:
 - The default pass mark is a score of **0.5** (Google's suggested starting
   point). Tune it once you have real traffic — the right threshold depends
   heavily on your audience. See `RecaptchaProtection::DEFAULT_MINIMUM_SCORE`.
-- If Google is unreachable, requests are let through rather than blocked: an
-  outage at Google should not stop people signing up. A genuine low score is
-  still rejected.
+- Only Google's verdict on the person turns them away: no token, a low score,
+  or a token made for a different form. If Google can't be reached, or answers
+  with an error about the setup (a wrong key, the API switched off, the free
+  allowance used up), the request goes through and the error goes on the
+  admin dashboard's error list. An outage or a typo shouldn't cost you a sign-up.
+- The token is fetched as the form is sent, not when the page loads. Tokens
+  last two minutes, and a long message takes longer than that to write.
+- Without billing on the Google Cloud project, the free allowance is 10,000
+  checks a month, shared by every site in the same Google Cloud organization.
+  A check happens only when a protected form is sent, not on page views.
+- Google's floating badge is hidden. Its rules allow that because the form
+  shows the "Protected by reCAPTCHA" text instead.
 - The test suite never calls Google. The gem skips verification in the test
   environment, so you don't need keys to run `bin/rails test`.
 - To protect another form, see "Bot protection" in `CLAUDE.md` — it is a concern

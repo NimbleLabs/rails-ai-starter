@@ -6,9 +6,64 @@
 
   The action must match the value the controller verifies with, otherwise
   Enterprise treats the assessment as invalid.
+
+  The field starts empty, and the script fills it as the form is sent, not
+  when the page loads: a token lasts two minutes, and a long message can take
+  longer than that to write. Google's script and that handler go on the page
+  once, however many protected forms it has, and never in tests (the gem's
+  skip_verify_env).
+
+  Google's floating badge is hidden. Its rules allow that when the text below
+  is shown with the form instead.
 -%>
 <% if recaptcha_enabled? %>
-  <%= recaptcha_v3(action: action, site_key: Recaptcha.configuration.site_key) %>
+  <% site_key = Recaptcha.configuration.site_key %>
+  <%= hidden_field_tag "g-recaptcha-response-data[#{action}]", nil, id: nil, data: { recaptcha_action: action, sitekey: site_key } %>
+  <% unless @recaptcha_script_rendered || Recaptcha.skip_env?(nil) %>
+    <% @recaptcha_script_rendered = true %>
+    <%= tag.script(nil, src: "#{Recaptcha.configuration.api_server_url}?render=#{ERB::Util.url_encode(site_key)}", async: true, defer: true) %>
+    <script>
+      (function () {
+        document.addEventListener("submit", function (event) {
+          var form = event.target;
+          var field = form.querySelector && form.querySelector("input[data-recaptcha-action]");
+          if (!field || form.dataset.recaptcha === "sent") return;
+          event.preventDefault();
+          if (form.dataset.recaptcha) return; // a second click while Google answers
+          form.dataset.recaptcha = "waiting";
+
+          function send(token) {
+            if (form.dataset.recaptcha === "sent") return;
+            form.dataset.recaptcha = "sent";
+            if (token) field.value = token;
+            form.submit();
+          }
+          // Never leave the button dead: if Google is slow or blocked, send
+          // what we have and let the server decide.
+          var deadline = setTimeout(send, 8000);
+          function done(token) { clearTimeout(deadline); send(token); }
+
+          (function whenLoaded() {
+            if (form.dataset.recaptcha === "sent") return;
+            var api = window.grecaptcha && window.grecaptcha.enterprise;
+            if (!api || !api.ready) return setTimeout(whenLoaded, 100);
+            api.ready(function () {
+              api.execute(field.dataset.sitekey, { action: field.dataset.recaptchaAction })
+                .then(done, function () { done(); });
+            });
+          })();
+        }, true);
+
+        // Back to a sent form restores it from the browser's cache, mid-send. Let it send again.
+        window.addEventListener("pageshow", function () {
+          document.querySelectorAll("form[data-recaptcha]").forEach(function (form) {
+            delete form.dataset.recaptcha;
+          });
+        });
+      })();
+    </script>
+    <style>.grecaptcha-badge { visibility: hidden; }</style>
+  <% end %>
   <p class="text-xs text-ink-muted">
     Protected by reCAPTCHA — Google's
     <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" class="text-primary hover:text-primary-hover">Privacy Policy</a>

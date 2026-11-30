@@ -23,6 +23,8 @@ Recaptcha.configure do |config|
   # Never call out to Google from the test suite.
   config.skip_verify_env = %w[test cucumber]
 
-  # A network blip talking to Google should not take down sign-up.
-  config.handle_timeouts_gracefully = true
+  # Raise when Google can't be reached, rather than quietly failing the form:
+  # RecaptchaProtection#check_recaptcha rescues it and lets the person through,
+  # so an outage at Google never stops anyone signing up or writing in.
+  config.handle_timeouts_gracefully = false
 end
