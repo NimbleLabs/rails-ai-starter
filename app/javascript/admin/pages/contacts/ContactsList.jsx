@@ -73,9 +73,14 @@ export function ContactsList() {
             key: 'message',
             header: 'Message',
             wide: true,
+            // Width 100% with a max of 0 is the table trick that gives this
+            // column whatever room is left, rather than letting a long message
+            // (or one long link) stretch the table off the screen.
+            className: 'w-full max-w-0',
             render: (row) =>
               row.message ? (
-                <span className="block break-words line-clamp-2" title={row.message}>{row.message}</span>
+                // No `block` here: it overrides line-clamp's display and the whole message shows.
+                <span className="line-clamp-2 [overflow-wrap:anywhere]" title={row.message}>{row.message}</span>
               ) : (
                 '—'
               ),

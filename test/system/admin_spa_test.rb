@@ -118,6 +118,20 @@ class AdminSpaTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Page not found"
   end
 
+  test "a long message stays two lines in the contacts list, without stretching the table" do
+    Contact.create!(name: "Link Spammer", email: "spam@example.com",
+                    message: "Visit https://spam.example/#{"x" * 300} today.\n\nSecond paragraph here.\n\nThird.\n\nFourth.")
+
+    visit "/admin/contacts"
+    assert_text "Link Spammer"
+
+    table_box = "document.querySelector('table.admin-table').parentElement"
+    assert_not page.evaluate_script("#{table_box}.scrollWidth > #{table_box}.clientWidth + 1"),
+               "a long message must not stretch the table past its box"
+    clamped = page.evaluate_script("(() => { const el = document.querySelector('table.admin-table td span[title]'); return el.scrollHeight > el.clientHeight + 1 })()")
+    assert clamped, "the message is cut to two lines, not shown in full"
+  end
+
   test "the user app mounts too" do
     visit "/app"
     assert_selector "h1", text: /Welcome/
