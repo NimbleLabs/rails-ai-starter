@@ -12,7 +12,7 @@
 #
 # Overrides:
 #   POSTGRES_FORMULA=postgresql@16             # use a different Postgres
-#   RUBY_VERSION_OVERRIDE=3.4.7                # override .ruby-version
+#   RUBY_VERSION_OVERRIDE=3.4.13               # override .ruby-version
 #
 
 set -euo pipefail
@@ -30,7 +30,7 @@ if [ -n "${RUBY_VERSION_OVERRIDE:-}" ]; then
 elif [ -f .ruby-version ]; then
   RUBY_VERSION="$(sed 's/^ruby-//' .ruby-version | tr -d '[:space:]')"
 else
-  RUBY_VERSION="3.4.7"
+  RUBY_VERSION="3.4.13"
 fi
 
 # ---------------------------------------------------------------------------

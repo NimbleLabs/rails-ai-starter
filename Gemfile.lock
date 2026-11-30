@@ -106,7 +106,7 @@ GEM
       ostruct (~> 0.6)
       premailer (~> 1.7)
       sass-embedded (~> 1.55)
-    brakeman (8.1.0)
+    brakeman (8.1.1)
       racc
     builder (3.3.0)
     capybara (3.40.0)
@@ -543,6 +543,7 @@ PLATFORMS
   arm-linux-musl
   arm-linux-musleabihf
   arm64-darwin-24
+  arm64-darwin-25
   x86_64-linux
   x86_64-linux-gnu
   x86_64-linux-musl
@@ -591,7 +592,7 @@ DEPENDENCIES
   web-console
 
 RUBY VERSION
-   ruby 3.4.7p58
+   ruby 3.4.13p195
 
 BUNDLED WITH
    2.6.9

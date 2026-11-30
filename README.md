@@ -50,7 +50,7 @@ Built and maintained by [Nimble Labs](https://www.nimblelabs.com).
 
 | Layer | Choice |
 | --- | --- |
-| Language | Ruby 3.4.7 |
+| Language | Ruby 3.4.13 |
 | Framework | Rails 8.1 |
 | Database | PostgreSQL |
 | Frontend | React 19 + Vite + react-router (admin + user SPAs) |
@@ -88,7 +88,7 @@ mobile app, with a shared `CLAUDE.md` so Claude Code can work across both.
 ## Requirements
 
 - macOS (or Linux — adapt `bin/install-mac-deps` accordingly)
-- Ruby 3.4.7 (see `.ruby-version`)
+- Ruby 3.4.13 (see `.ruby-version`)
 - PostgreSQL 17
 - Node 20+ with npm (the lockfile is `package-lock.json`; keep only that one: two lockfiles break the Dokku Node buildpack)
 - An [Anthropic API key](https://console.anthropic.com) and/or
