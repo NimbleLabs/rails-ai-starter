@@ -5,6 +5,7 @@ class Ahoy::Store < Ahoy::DatabaseStore
   # Ahoy's bot detection would discard native-app traffic (iOS CFNetwork,
   # Android okhttp user agents). API requests are never bots we care about.
   def exclude?
+    return true if tokenless_browser_request?
     return false if native_client_request?
     super
   end
@@ -25,6 +26,14 @@ class Ahoy::Store < Ahoy::DatabaseStore
     request.present? && request.path.to_s.start_with?("/api/")
   end
 
+  # When a browser keeps no cookies, ahoy.js has no visit to report against and
+  # sends the word "null" as its visit and visitor tokens. Recording those would
+  # pile every such stranger's page views onto one shared "null" visit.
+  def tokenless_browser_request?
+    request.present? && request.path.to_s.start_with?("/ahoy/") &&
+      %w[null undefined].include?(request.params["visit_token"].to_s)
+  end
+
   def current_user_id
     controller.current_user.id if controller.respond_to?(:current_user) && controller.current_user
   rescue
@@ -42,4 +51,8 @@ Ahoy.visit_duration = 30.minutes
 # set to true for geocoding (and add the geocoder gem to your Gemfile)
 Ahoy.geocode = false
 
-Ahoy.cookie_options = { same_site: :lax, httponly: true }
+# Not httponly: ahoy.js reads ahoy_visit and ahoy_visitor to send each page view
+# against the visit the server started. Hidden from it, every browser's page
+# views landed on one shared "null" visit. They're random analytics ids, not
+# credentials; the session cookie stays httponly.
+Ahoy.cookie_options = { same_site: :lax }

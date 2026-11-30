@@ -40,4 +40,15 @@ class Ahoy::Visit < ApplicationRecord
 
   has_many :events, class_name: "Ahoy::Event"
   belongs_to :user, optional: true
+
+  # Visits by people: the one definition the admin dashboard (DashboardMetrics)
+  # and NimbleHQ's numbers (TrafficReport) share. A visit counts when its
+  # browser ran the page's JavaScript and sent a page view. Crawlers and
+  # scanners fetch pages without running it, and on a new site they're nearly
+  # every request. Admins never count: any visitor who has ever signed in as an
+  # admin is left out, signed in or not.
+  scope :by_people, -> {
+    admin_visitors = unscoped.where(user_id: User.admin.select(:id)).where.not(visitor_token: nil).select(:visitor_token)
+    where(id: Ahoy::Event.where(name: Analytics::PAGE_VIEW).select(:visit_id)).where.not(visitor_token: admin_visitors)
+  }
 end

@@ -85,7 +85,7 @@ export function Dashboard() {
 
   return (
     <Page>
-      <PageHeader title="Dashboard" subtitle="Traffic and activity, straight from Ahoy.">
+      <PageHeader title="Dashboard" subtitle="Visits from people whose browser opened a page. Bots, scanners and admins aren’t counted.">
         <Field
           as="select"
           value={days}

@@ -454,6 +454,14 @@ Everything is already wired:
 admins never count, and outside visitors arrived from another site. Keep ahoy.js `trackView()` on every public
 page, or those pages stop counting.
 
+- **`Ahoy::Visit.by_people` is that definition,** and the admin dashboard uses it too. The server starts a visit
+  for every page load, so `ahoy_visits` is mostly bots and scanners (on the first app launched from this starter,
+  1,187 of its first 1,191 rows). Never count raw `Ahoy::Visit` rows as traffic.
+- **The ahoy cookies must not be httponly** (`config/initializers/ahoy.rb`). ahoy.js reads them to send each page
+  view against the server's visit. Until 2026-11-30 the starter made them httponly, so every browser's page views
+  landed on one shared visit whose token is the string `"null"`, and apps made before then still do. Tokenless
+  page views are now dropped rather than shared.
+
 ### Tracking an event
 
 ```ruby

@@ -3,6 +3,11 @@
 # This is the payoff of keeping analytics in our Postgres rather than a hosted
 # SDK: every number here is a plain SQL aggregate that joins against `users`,
 # and it costs one request. See CLAUDE.md → "Analytics (Ahoy)".
+#
+# Only people count (Ahoy::Visit.by_people), the same as NimbleHQ's numbers:
+# bots and scanners make most of a new site's requests, and counting them made
+# a site with a handful of readers look like it had a thousand. Actions count
+# only on those visits, so a scanner hitting /buy isn't a sale.
 class DashboardMetrics
   DEFAULT_DAYS = 30
   MAX_DAYS     = 365
@@ -12,7 +17,8 @@ class DashboardMetrics
 
   def initialize(days: DEFAULT_DAYS)
     @days  = days.to_i.clamp(1, MAX_DAYS)
-    @since = @days.days.ago.beginning_of_day
+    # Today and the days before it, so "Last 7 days" is 7 days and the chart ends on today.
+    @since = (@days - 1).days.ago.beginning_of_day
   end
 
   def as_json(*)
@@ -31,9 +37,12 @@ class DashboardMetrics
 
   private
 
-  def visits  = @visits ||= Ahoy::Visit.where(started_at: since..)
+  def visits  = @visits ||= Ahoy::Visit.by_people.where(started_at: since..)
   # What people did, as opposed to the pages they loaded: page views are already counted as visits.
-  def actions = @actions ||= Ahoy::Event.where(time: since..).where.not(name: Analytics::PAGE_VIEW)
+  def actions
+    @actions ||= Ahoy::Event.where(time: since..).where.not(name: Analytics::PAGE_VIEW)
+                            .where(visit_id: Ahoy::Visit.by_people.select(:id))
+  end
 
   def totals
     {
@@ -41,7 +50,7 @@ class DashboardMetrics
       visitors:          visits.distinct.count(:visitor_token),
       actions:           actions.count,
       signups:           User.where(created_at: since..).count,
-      visits_today:      Ahoy::Visit.where(started_at: Time.current.beginning_of_day..).count,
+      visits_today:      Ahoy::Visit.by_people.where(started_at: Time.current.beginning_of_day..).count,
       total_users:       User.count,
       # Share of visits where someone did something beyond loading pages — a rough engagement read.
       engaged_visits:    actions.distinct.count(:visit_id)

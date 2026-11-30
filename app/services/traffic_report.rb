@@ -1,9 +1,8 @@
 # One day of traffic in numbers NimbleHQ can trust (GET /api/metrics/daily).
 #
-# Only people count. A visit counts when its browser ran our JavaScript and sent
-# a page view, which crawlers and scripts don't. Admins never count: any visitor
-# who has ever signed in as an admin is left out, signed in or not. "Outside"
-# visitors arrived from another site: search, social or a link.
+# Only people count (Ahoy::Visit.by_people, which the admin dashboard uses too):
+# no crawlers, scripts or admins. "Outside" visitors arrived from another site:
+# search, social or a link.
 class TrafficReport
   TOP = 5
 
@@ -26,9 +25,7 @@ class TrafficReport
 
   private
     def visits
-      @visits ||= Ahoy::Visit.where(started_at: @range)
-        .where(id: Ahoy::Event.where(name: "$view").select(:visit_id))
-        .where.not(visitor_token: Ahoy::Visit.where(user_id: User.admin.select(:id)).select(:visitor_token))
+      @visits ||= Ahoy::Visit.by_people.where(started_at: @range)
     end
 
     def outside_visits
